@@ -11,7 +11,7 @@ import { LIGHTS, LOOK, LightPreset } from "./lights";
 import { TONE, CHAR, LFB, twoTone, untone } from "./shade";
 import { NOINK } from "./ink";
 import { Pool, Actor, Fx, stage, snapFx, splashFx, creakFx, SIGN_AT, SU_SWING } from "./cast";
-import { FPS, D0, SHOTS, PARK, FIELD, GATE, ANCHOR, SNAP, camAt, bridgeState, deckY, dropW, shapeZ, snapEnd, front, BridgeState, V3, smooth, FOREGROUND, ShotDef } from "./story";
+import { FPS, D0, SHOTS, PARK, FIELD, GATE, ANCHOR, SNAP, STATUE, SHIP, statueTint, camAt, bridgeState, deckY, dropW, shapeZ, snapEnd, front, BridgeState, V3, smooth, FOREGROUND, ShotDef } from "./story";
 
 // ---------------- assets ----------------
 const KENNEY = ["tree_oak", "tree_default", "tree_detailed", "tree_fat", "tree_cone", "tree-high-round", "tree", "plant_bushLarge", "plant_bushDetailed",
@@ -102,6 +102,7 @@ export class World {
   private cloudMaps: Record<"day" | "golden" | "night", THREE.Texture[]>;
   private fgs: { o: THREE.Object3D; a: number; b: number }[] = [];
   private deckTop: THREE.BufferGeometry; private deckSide: THREE.BufferGeometry;
+  private statueMat: THREE.MeshLambertMaterial; private flameMat: THREE.MeshLambertMaterial;
   private posts: THREE.InstancedMesh; private hangers: THREE.InstancedMesh; private ribs: THREE.InstancedMesh; private bunting: THREE.InstancedMesh;
   private rails: Strand[] = []; private chains: Strand[] = []; private stays: Strand[] = [];
   private boltA: THREE.Mesh; private boltB: THREE.Mesh; private eye: THREE.Mesh;
@@ -361,6 +362,68 @@ export class World {
     const cup = new THREE.Mesh(boxGeo(V(-5.2, D0, 52.6), V(-4.0, D0 + 1.8, 53.1), 2), M.wood);
     cup.castShadow = true; cup.receiveShadow = true; R.add(cup);
 
+    // ---- New York harbour 1886: Liberty on the south quay + the arrival ship + crates ----
+    // Pedestal + plaza + ship are static (harbour batch); the copper figure gets its own batch so its
+    // material colour can follow statueTint(id, t) every frame (brown 1886 -> red -> black -> patina green).
+    const hb = new Batch();
+    hb.add(quadUp(33, 47, 36.5, 44, 3.5, 1.875, 0.012), M.cobble); // stone plaza under the statue
+    // pedestal: base + shaft + cap + plinth (stone)
+    hb.add(boxGeo(V(36.5, D0, 34.5), V(43.5, D0 + 1.0, 41.5), 2), M.tower);
+    hb.add(boxGeo(V(37.5, D0 + 1.0, 35.5), V(42.5, D0 + 5.8, 40.5), 2), M.tower);
+    hb.add(boxGeo(V(37.0, D0 + 5.8, 35.0), V(43.0, D0 + 6.6, 41.0), 2), M.cope);
+    hb.add(boxGeo(V(38.6, D0 + 6.6, 36.6), V(41.4, D0 + 7.0, 39.4), 2), M.cope);
+    // arrival ship at anchor (hull along x, bow +x): hull, deck rails, two masts, two sails
+    hb.add(boxGeo(V(SHIP[0] - 9, -0.8, SHIP[2] - 2.5), V(SHIP[0] + 9, 1.6, SHIP[2] + 2.5), 2), M.wood);
+    hb.add(boxGeo(V(SHIP[0] - 9, 1.6, SHIP[2] - 2.5), V(SHIP[0] + 9, 1.85, SHIP[2] - 2.2), 0), M.wood);
+    hb.add(boxGeo(V(SHIP[0] - 9, 1.6, SHIP[2] + 2.2), V(SHIP[0] + 9, 1.85, SHIP[2] + 2.5), 0), M.wood);
+    const mast1 = new THREE.CylinderGeometry(0.13, 0.18, 9.4, 8);
+    hb.add(mast1, M.wood, new THREE.Matrix4().makeTranslation(SHIP[0] - 4, 1.6 + 4.7, SHIP[2]));
+    const mast2 = new THREE.CylinderGeometry(0.13, 0.18, 10.9, 8);
+    hb.add(mast2, M.wood, new THREE.Matrix4().makeTranslation(SHIP[0] + 4, 1.6 + 5.45, SHIP[2]));
+    const sailM = lam("sail", () => ({ color: "#f2ede0" }));
+    hb.add(new THREE.PlaneGeometry(4.6, 5.2), sailM, new THREE.Matrix4().makeTranslation(SHIP[0] - 4, 8.2, SHIP[2]));
+    hb.add(new THREE.PlaneGeometry(4.2, 6.0), sailM, new THREE.Matrix4().makeTranslation(SHIP[0] + 4, 9.0, SHIP[2]));
+    // crates the statue arrived in, stacked on the quay's west edge
+    hb.add(boxGeo(V(32.2, D0, 44.0), V(33.4, D0 + 1.2, 45.2), 1), M.wood);
+    hb.add(boxGeo(V(33.6, D0, 44.4), V(34.5, D0 + 0.9, 45.3), 1), M.wood);
+    hb.add(boxGeo(V(32.4, D0 + 1.2, 44.2), V(33.2, D0 + 2.0, 45.0), 1), M.wood);
+    hb.build(R);
+    // the copper figure: robe + torso + head + crown + torch arm + tablet arm, all in statueMat (recoloured per frame)
+    this.statueMat = twoTone(new THREE.MeshLambertMaterial({ color: "#b87333" }));
+    this.flameMat = twoTone(new THREE.MeshLambertMaterial({ color: "#ffcf5e" }));
+    const sb = new Batch();
+    const SX = STATUE[0], SZ = STATUE[2], SY = D0 + 7.0; // figure base (pedestal top)
+    const robe = new THREE.CylinderGeometry(1.05, 2.0, 6.2, 12);
+    sb.add(robe, this.statueMat, new THREE.Matrix4().makeTranslation(SX, SY + 3.1, SZ));
+    const torso = new THREE.CylinderGeometry(1.15, 1.35, 2.0, 12);
+    sb.add(torso, this.statueMat, new THREE.Matrix4().makeTranslation(SX, SY + 7.2, SZ));
+    const head = new THREE.SphereGeometry(0.8, 16, 12);
+    sb.add(head, this.statueMat, new THREE.Matrix4().makeTranslation(SX, SY + 9.0, SZ));
+    const band = new THREE.CylinderGeometry(0.85, 0.85, 0.45, 12);
+    sb.add(band, this.statueMat, new THREE.Matrix4().makeTranslation(SX, SY + 9.75, SZ));
+    // crown spikes: 7 rays fanning in the x-y plane (the statue faces +z, toward the quay)
+    for (let k = 0; k < 7; k++) {
+      const a = (-75 + k * 25) * (Math.PI / 180);
+      const dir = V(Math.sin(a), Math.cos(a), 0);
+      const spike = new THREE.ConeGeometry(0.13, 1.2, 6);
+      const m = new THREE.Matrix4().compose(
+        V(SX + dir.x * 1.25, SY + 9.9 + dir.y * 1.25, SZ),
+        new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir),
+        V(1, 1, 1));
+      sb.add(spike, this.statueMat, m);
+    }
+    // torch arm (her right, +x) + cup + flame; tablet arm (her left, -x) + tablet
+    sb.add(beamBetween(V(SX + 1.0, SY + 7.6, SZ), V(SX + 2.3, SY + 11.6, SZ), 0.28), this.statueMat);
+    const torchCup = new THREE.CylinderGeometry(0.32, 0.22, 0.55, 10);
+    sb.add(torchCup, this.statueMat, new THREE.Matrix4().makeTranslation(SX + 2.3, SY + 11.9, SZ));
+    const flame = new THREE.ConeGeometry(0.45, 1.3, 10);
+    sb.add(flame, this.flameMat, new THREE.Matrix4().makeTranslation(SX + 2.3, SY + 12.85, SZ));
+    sb.add(beamBetween(V(SX - 1.0, SY + 7.6, SZ), V(SX - 2.0, SY + 5.6, SZ + 0.6), 0.26), this.statueMat);
+    const tablet = boxGeo(V(-0.55, -0.75, -0.06), V(0.55, 0.75, 0.06), 0);
+    const tabM = new THREE.Matrix4().makeRotationY(0.3).setPosition(SX - 2.0, SY + 5.0, SZ + 0.7);
+    sb.add(tablet, this.statueMat, tabM);
+    sb.build(R);
+
     // water: its own mesh so the ripples can drift
     // river: depression-angle gradient + sparse marks (textures.md 5.2 #4), sun visibility captured for the bridge shadow
     const wNear = waterNear(), wFar = waterFar();
@@ -491,6 +554,9 @@ export class World {
 
   update(id: number, f: number, cam: THREE.PerspectiveCamera, scene: THREE.Scene) {
     const t = f / FPS, s = SHOTS[id - 1], tau = s.tau(t), b = bridgeState(id, t), L = LIGHTS[s.light];
+    // the statue's copper follows the patina clock (story.ts statueTint: sRGB triplets)
+    const [sr, sg, sb] = statueTint(id, t);
+    this.statueMat.color.setRGB(sr, sg, sb, THREE.SRGBColorSpace);
     // ---- camera ----
     const c = camAt(id, f);
     cam.position.set(...c.pos); cam.up.set(0, 1, 0); cam.lookAt(...c.look); cam.rotateZ(c.roll);

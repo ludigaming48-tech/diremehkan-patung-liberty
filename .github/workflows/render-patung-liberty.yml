@@ -15,14 +15,14 @@
 #   2. Tab Actions > "Render PatungLibertyShort chunks" > Run workflow > mode: test
 #      dulu (30 frame pertama — membuktikan PatungLibertyShort jalan di runner).
 #   3. Kalau test lolos, Run workflow > mode: full — 10 job paralel, satu per
-#      rentang (total 1875 frame, 1080x1920, 30 fps, 62.500 dtk).
+#      rentang (total 1892 frame, 1080x1920, 30 fps, 63.067 dtk).
 #   4. Download 10 artifact patung-liberty-p*.zip, taruh di out/patung-liberty/frames-*/,
 #      rakit mp4 bisu dengan ffmpeg lalu mux audio/mix.wav di VM.
 #
-# Rentang (semua frame 3D, dihitung dari TOTAL=1875): p01 0-187 | p02 188-375 | p03 376-563 | p04 564-751 | p05 752-939 | p06 940-1127 | p07 1128-1315 | p08 1316-1503 | p09 1504-1691 | p10 1692-1874.
+# Rentang (semua frame 3D, dihitung dari TOTAL=1892): p01 0-189 | p02 190-379 | p03 380-569 | p04 570-759 | p05 760-949 | p06 950-1139 | p07 1140-1329 | p08 1330-1519 | p09 1520-1709 | p10 1710-1891.
 #
 # Kualitas: jpegQuality 85 per frame (pola FOMO). Estimasi artifact total
-# ~300-380 MB (1875 frame 1080x1920), di bawah jatah 500 MB akun Free.
+# ~300-380 MB (1892 frame 1080x1920), di bawah jatah 500 MB akun Free.
 # TIDAK ada mining / crypto — ini render video biasa (Remotion + Three.js).
 
 name: Render PatungLibertyShort chunks
@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "test = 30 frame pertama saja (validasi pipeline); full = 10 rentang paralel, 1875 frame"
+        description: "test = 30 frame pertama saja (validasi pipeline); full = 10 rentang paralel, 1892 frame"
         required: true
         default: test
         type: choice
@@ -78,7 +78,7 @@ jobs:
           path: out/demo/frames-patung-liberty-test
           retention-days: 5
 
-  # ---- Mode full: 10 job paralel, 1875 frame (satu per rentang) ----
+  # ---- Mode full: 10 job paralel, 1892 frame (satu per rentang) ----
   render:
     if: inputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -88,25 +88,25 @@ jobs:
       matrix:
         include:
           - chunk: "p01"
-            range: "0-187"
+            range: "0-189"
           - chunk: "p02"
-            range: "188-375"
+            range: "190-379"
           - chunk: "p03"
-            range: "376-563"
+            range: "380-569"
           - chunk: "p04"
-            range: "564-751"
+            range: "570-759"
           - chunk: "p05"
-            range: "752-939"
+            range: "760-949"
           - chunk: "p06"
-            range: "940-1127"
+            range: "950-1139"
           - chunk: "p07"
-            range: "1128-1315"
+            range: "1140-1329"
           - chunk: "p08"
-            range: "1316-1503"
+            range: "1330-1519"
           - chunk: "p09"
-            range: "1504-1691"
+            range: "1520-1709"
           - chunk: "p10"
-            range: "1692-1874"
+            range: "1710-1891"
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node 22

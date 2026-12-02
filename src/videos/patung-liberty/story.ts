@@ -1,20 +1,25 @@
-// Timeline of the potato short (Kentang Parmentier): shots timed to audio/words.json (151 words, 62.48 s),
-// camera grammar from the bridge template: continuous slow push-ins; symmetric ease-in-out glides ~23 f;
-// big reframes are cuts; impacts are 7-frame kicks that flip sign every frame; no hand-held float.
-// Year shown on screen: 1780 (STUDY-KENTANG.md §6 — the original shows 1708, a render bug; we show 1780).
-// Places (bridge world coords, ground y = D0 = 6): town square around [0, D0, 44] (cobble quay + house fronts),
-// potato field east of town centred [180, D0, 70], gate + PARIS sign at [150, D0, 48].
+// Timeline of the Patung Liberty short (serial "Yang Diremehkan, Ternyata…" #7): shots timed to audio/words.json
+// (145 words, 63.06 s). Twist: the statue arrived in 1886 copper-brown and turned patina-green by ~1906;
+// the patina is a protective shield, not damage. Hook (shot 1) shows the green statue we know today, then the
+// film flashes back to 1886. Camera grammar from the Kentang v3 kit: continuous slow push-ins; symmetric
+// ease-in-out glides ~23 f; big reframes are cuts; impacts are 7-frame kicks that flip sign every frame.
+// Places (harbour axis, ground y = D0 = 6): the statue stands on the south quay at [40, D0, 38], the 1886 ship
+// rides at anchor in the harbour channel at [40, 0, -5], the crowd gathers on the quay z 44-52. Cameras look -z
+// (toward the water) so the Kentang bridge (x ~0) never enters the frame.
 export const FPS = 30;
-export const TOTAL = 1875; // ceil(62.484 * 30)
+export const TOTAL = 1892; // ceil(63.060 * 30)
 export const D0 = 6.0; // ground height (m)
 export const HALF = 27;
 export const FILES = [-1.65, -0.55, 0.55, 1.65];
 export const ROW_GAP = 1.3;
 export const COUNT = 74;
 export const PARK: V3 = [70, D0, -75];
-export const FIELD: V3 = [180, D0, 70]; // potato field centre
-export const GATE: V3 = [150, D0, 48]; // field gate + PARIS sign
-export const SQUARE: V3 = [0, D0, 44]; // town square
+export const FIELD: V3 = [180, D0, 70]; // Kentang field centre (kept: world.ts still builds it, off-camera here)
+export const GATE: V3 = [150, D0, 48]; // field gate + PARIS sign (kept, off-camera)
+export const SQUARE: V3 = [0, D0, 44]; // town square (kept: buildTown still builds it, off-camera here)
+export const STATUE: V3 = [40, D0, 38]; // Liberty on the south quay (pedestal base)
+export const SHIP: V3 = [40, 0, -5]; // 1886 ship at anchor in the harbour channel (water y = 0)
+export const QUAY: V3 = [40, D0, 46]; // crowd line on the quay
 export type V3 = [number, number, number];
 
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -29,10 +34,10 @@ const lin = (pts: [number, number][], x: number) => {
   return pts[pts.length - 1][1];
 };
 
-// ---------------- story physics (kept from the bridge template; potato uses no deck physics) ----------------
+// ---------------- story physics (kept from the bridge template; Liberty uses no deck physics) ----------------
 export const front = (tau: number) => 26 - 1.6 * (tau - 4.4);
 export const marchPhase = (tau: number) => ((tau % 1) + 1) % 1;
-export const SNAP = 55.66; // "dijarah!" — the field is found empty; also the impact kick time
+export const SNAP = 55.66; // kept (bridge physics); the Liberty impact kick is TWIST_T below
 export const DROP0 = 36.35, DROP1 = 36.95;
 export const amp = (tau: number) =>
   lin([[14.85, 0], [17.8, 0.07], [21.4, 0.13], [27.4, 0.26], [33.0, 0.46], [SNAP, 0.55], [SNAP + 0.35, 0.0]], tau);
@@ -41,29 +46,54 @@ export const shapeZ = (z: number) => (Math.abs(z) < HALF ? Math.cos((Math.PI * z
 export const dropW = (z: number) => smooth((20 - z) / 26);
 export const dropU = (tau: number) => (tau < DROP0 ? 0 : Math.min(1, ((tau - DROP0) / (DROP1 - DROP0)) ** 2));
 export const DROP_H = 6.6;
+/** the statue's patina clock: t (s) -> 0 = fresh copper brown, 1 = fully patina-green. Shot 1 (hook) is the
+ *  present day (green); shots 2-3 are 1886 brown; shot 4 oxidises red -> black -> green-blue; shot 5+ is 1906 green. */
+export const patinaU = (id: number, t: number): number => {
+  if (id === 1) return 1;
+  if (id <= 3) return 0;
+  if (id === 4) return smooth((t - 16.46) / (26.38 - 16.46));
+  return 1;
+};
+/** statue copper tint by shot/time: brown -> red -> near-black -> patina green (STUDY.md §a.2: Cu -> Cu2O red ->
+ *  CuO black -> green-blue carbonate/sulfate). Driven by patinaU plus the red/black waypoints inside shot 4. */
+export const statueTint = (id: number, t: number): [number, number, number] => {
+  // sRGB triplets (world.ts applies them via color.setRGB(..., THREE.SRGBColorSpace))
+  const BROWN: [number, number, number] = [0.72, 0.45, 0.2]; // fresh copper #b87333, like a new penny
+  const RED: [number, number, number] = [0.48, 0.23, 0.15]; // Cu2O red #7a3b26
+  const BLACK: [number, number, number] = [0.18, 0.16, 0.16]; // CuO black #2e2a28
+  const GREEN: [number, number, number] = [0.35, 0.66, 0.6]; // patina green-blue #5aa89a
+  const mix3 = (a: [number, number, number], b: [number, number, number], k: number): [number, number, number] =>
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k] as [number, number, number];
+  if (id === 1 || id >= 5) return GREEN;
+  if (id <= 3) return BROWN;
+  // shot 4: 16.46-20 s brown->red, 20-23 s red->black, 23-26.38 s black->green
+  if (t < 20) return mix3(BROWN, RED, smooth((t - 16.46) / 3.54));
+  if (t < 23) return mix3(RED, BLACK, smooth((t - 20) / 3));
+  return mix3(BLACK, GREEN, smooth((t - 23) / 3.38));
+};
 
 export type BridgeState = { bounce: number; drop: number; snap: number; collapsed: boolean };
 export const deckY = (z: number, b: BridgeState) => D0 + b.bounce * shapeZ(z) - b.drop * DROP_H * dropW(z);
 
-// ---------------- shots (frames from words.json; see STUDY-KENTANG.md §4) ----------------
+// ---------------- shots (frames from words.json end times; see research/07-patung-liberty/script.txt) ----------------
 export type Light = "day" | "golden" | "night";
 export type Crowd = "field" | "square" | "garden" | "nightfield" | "none";
 export type ShotDef = { id: number; a: number; b: number; light: Light; crowd: Crowd; tau: (t: number) => number; towns?: boolean };
 export const SHOTS: ShotDef[] = [
-  { id: 1, a: 0, b: 188, light: "golden", crowd: "field", tau: (t) => t }, // HOOK: dusk field, farmer + Parmentier
-  { id: 2, a: 188, b: 418, light: "day", crowd: "square", tau: (t) => t, towns: true }, // 1780-an: flash -> square, Parmentier lifts potato
-  { id: 3, a: 418, b: 615, light: "day", crowd: "square", tau: (t) => t, towns: true }, // PENOLAKAN: folded arms, pig, green face, thrown potato
-  { id: 4, a: 615, b: 740, light: "golden", crowd: "garden", tau: (t) => t }, // BANGSAWAN: golden garden feast, flower in hair
-  { id: 5, a: 740, b: 788, light: "day", crowd: "square", tau: (t) => t }, // IDE LICIK: Parmentier chin + spark + sly smile
-  { id: 6, a: 788, b: 1052, light: "day", crowd: "field", tau: (t) => t }, // LADANG: rows grow, guards march in, stomp "ketat", gold "emas"
-  { id: 7, a: 1052, b: 1226, light: "day", crowd: "field", tau: (t) => t }, // BERBISIK: 3 CUs — coin "mahal", lick "enak", crown "raja"
-  { id: 8, a: 1226, b: 1601, light: "night", crowd: "nightfield", tau: (t) => t }, // MALAM: guards yawn + leave, kid + cookie jar, sneaking/digging/sacks
-  { id: 9, a: 1601, b: 1736, light: "day", crowd: "field", tau: (t) => t }, // PAGI: crane up over empty holed field, guard panics
-  { id: 10, a: 1736, b: TOTAL, light: "day", crowd: "field", tau: (t) => t }, // TWIST: music stops, gardens sprout across the village
+  { id: 1, a: 0, b: 115, light: "golden", crowd: "none", tau: (t) => t }, // HOOK: green statue we know + tourists, golden hour
+  { id: 2, a: 115, b: 211, light: "day", crowd: "none", tau: (t) => t }, // 1886: ship at anchor -> brown statue, "1886" card
+  { id: 3, a: 211, b: 494, light: "day", crowd: "none", tau: (t) => t }, // TEMBAGA: copper-brown close-ups, coin "uang logam"
+  { id: 4, a: 494, b: 791, light: "day", crowd: "none", tau: (t) => t }, // OKSIDASI: red -> black -> green-blue
+  { id: 5, a: 791, b: 937, light: "day", crowd: "none", tau: (t) => t }, // 1906: fully green, "1906" card
+  { id: 6, a: 937, b: 1058, light: "day", crowd: "none", tau: (t) => t }, // PANIK: crowd fears it is ruined/rusted
+  { id: 7, a: 1058, b: 1208, light: "day", crowd: "none", tau: (t) => t }, // PEMERINTAH: officer + funds to clean it
+  { id: 8, a: 1208, b: 1360, light: "golden", crowd: "none", tau: (t) => t }, // AHLI MELARANG: experts forbid, "perisai"
+  { id: 9, a: 1360, b: 1708, light: "day", crowd: "none", tau: (t) => t }, // PATINA: the layer seals the copper
+  { id: 10, a: 1708, b: TOTAL, light: "golden", crowd: "none", tau: (t) => t }, // TWIST: "Karat yang dikira merusak…" — golden wide
 ];
-/** crossfades (frames) at place/time changes; a white 4-frame flash at the start of shot 2 (the 1780 card) */
-export const XFADE: Record<number, number> = { 2: 8, 4: 8, 6: 8, 8: 8, 9: 8, 10: 8 };
-export const FLASH_AT = 188;
+/** crossfades (frames) at place/time changes; a white 4-frame flash at the start of shot 2 (the 1886 card) */
+export const XFADE: Record<number, number> = { 2: 8, 3: 8, 5: 8, 6: 8, 8: 8, 10: 8 };
+export const FLASH_AT = 115;
 
 export const shotAt = (f: number) => SHOTS.find((s) => f >= s.a && f < s.b) ?? SHOTS[SHOTS.length - 1];
 /** layers to draw at frame f: base shot, plus the next shot fading in during a crossfade */
@@ -75,7 +105,7 @@ export const layersAt = (f: number): { id: number; alpha: number }[] => {
   return [{ id: shotAt(f).id, alpha: 1 }];
 };
 
-/** potato world is static: no deck bounce, no collapse, no snap */
+/** Liberty world is static: no deck bounce, no collapse, no snap */
 export const bridgeState = (id: number, t: number): BridgeState => ({ bounce: 0, drop: 0, snap: 0, collapsed: false });
 
 // ---------------- camera ----------------
@@ -116,7 +146,7 @@ const zoom = (pos: V3, look: V3, fov: number, k: number, rest: Partial<Cam> = {}
 /** a roll-only move on top of an existing framing */
 const rolled = (s: (f: number) => Shot, roll: number) => (f: number): Shot => ({ ...s(f), roll });
 
-// near-left anchorage where the bolt lives (kept for world.ts; inert in the potato world)
+// near-left anchorage where the bolt lives (kept for world.ts; inert in the Liberty world)
 export const ANCHOR: V3 = [-2.7, D0 + 0.62, -37];
 export const snapEnd = (snap: number): V3 => {
   const u = easeOut(snap);
@@ -124,40 +154,41 @@ export const snapEnd = (snap: number): V3 => {
 };
 
 // ---- framings (f -> camera); each pushes in from the frame its key starts ----
-// shot 1 (hook, golden field): wide of Parmentier + farmer among the rows -> MS of the two
-const S1a = (f: number) => dolly([173, D0 + 2.4, 59], [180, D0 + 1.6, 70], pushK(f, 0, 0.0025), { fov: 44 });
-const S1b = (f: number) => dolly([177.2, D0 + 1.7, 63.5], [180, D0 + 1.5, 70], pushK(f, 40, 0.002), { fov: 40, roll: -0.03 });
-// shot 2 (1780 square): high crane down the main street (looking +z, away from the river/bridge) -> street level,
-// Parmentier lifts a potato on "misi" (f ~330). Square action sits on the street, z 49-52.
-const S2a = (f: number) => zoom([0, D0 + 9, 36], [-1, D0 + 2, 54], 50, pushK(f, 188, 0.002));
-const S2b = (f: number) => zoom([0, D0 + 5.5, 45], [-1, D0 + 1.5, 51], 40, pushK(f, 262, 0.002));
-const S2c = (f: number) => dolly([0.5, D0 + 3.5, 43], [-1.5, D0 + 1.9, 52], pushK(f, 335, 0.002, 0.006, 30), { fov: 42 });
-// shot 3 (rejection): villagers MS -> pig low -> worried villager CU (green face, hand on belly)
-const S3a = (f: number) => dolly([-4.5, D0 + 1.7, 46], [-1.5, D0 + 1.4, 51], pushK(f, 418, 0.0025), { fov: 40 });
-const S3b = (f: number) => dolly([0, D0 + 1.4, 44.5], [-1.5, D0 + 0.5, 50], pushK(f, 480, 0.002), { fov: 42 });
-const S3c = (f: number) => dolly([-0.9, D0 + 1.78, 47.5], [-1.5, D0 + 1.7, 50.3], pushK(f, 540, 0.0025), { fov: 34 });
-// shot 4 (golden garden): feast wide (hedges + flowers in frame) -> noblewoman CU (flower to hair on "rambut", f ~723)
-const S4a = (f: number) => dolly([153, D0 + 2.2, 48], [160, D0 + 1.5, 56], pushK(f, 615, 0.002), { fov: 44 });
-const S4b = (f: number) => dolly([158.2, D0 + 1.6, 53], [160.5, D0 + 1.6, 56], pushK(f, 680, 0.002, 0.005, 30), { fov: 36 });
-// shot 5 (idea): Parmentier CU, punch push on "licik" (f ~778)
-const S5a = (f: number) => dolly([-0.7, D0 + 1.9, 46], [-1.5, D0 + 1.7, 49.5], pushK(f, 740, 0.002, 0.006, 35), { fov: 36 });
-// shot 6 (field day): wide rows -> guards march in -> golden potato CU on "emas" (f ~1032)
-const S6a = (f: number) => dolly([167, D0 + 6, 52], [182, D0 + 1, 72], pushK(f, 788, 0.002), { fov: 44 });
-const S6b = (f: number) => dolly([172, D0 + 1.8, 62], [180, D0 + 1.3, 70], pushK(f, 880, 0.002), { fov: 40 });
-const S6c = (f: number) => dolly([172, D0 + 2.5, 58], [180, D0 + 1.2, 67], pushK(f, 990, 0.0025), { fov: 40, roll: 0.03 });
-// shot 7 (whispers): three CUs, cuts on "mahal" (f 1141) and "raja" (f 1184)
-const S7a = (f: number) => dolly([176.5, D0 + 1.75, 66.5], [178.5, D0 + 1.7, 69.5], pushK(f, 1052, 0.0025), { fov: 34 });
-const S7b = (f: number) => dolly([179.5, D0 + 1.75, 67.5], [181.5, D0 + 1.7, 70.5], pushK(f, 1141, 0.0025), { fov: 34 });
-const S7c = (f: number) => dolly([182.5, D0 + 1.75, 66.5], [184.5, D0 + 1.7, 69.5], pushK(f, 1184, 0.0025), { fov: 34, roll: -0.03 });
-// shot 8 (night): field wide (guards yawn + leave) -> child insert at the square cupboard -> sneaking in the field
-const S8a = (f: number) => dolly([172, D0 + 2.5, 52], [180, D0 + 1.2, 64], pushK(f, 1226, 0.002), { fov: 44 });
-const S8b = (f: number) => dolly([-4.6, D0 + 1.3, 47.5], [-4.6, D0 + 1.1, 52.5], pushK(f, 1330, 0.002), { fov: 38 });
-const S8c = (f: number) => dolly([170, D0 + 2.2, 58], [164, D0 + 1.2, 66], pushK(f, 1420, 0.002), { fov: 42 });
-// shot 9 (morning): crane-up wide over the empty holed field -> guard panic CU at the gate (sign seen edge-on from the east)
-const S9a = (f: number) => dolly([172, D0 + 6, 50], [184, D0 + 3, 76], pushK(f, 1601, 0.002), { fov: 48 });
-const S9b = (f: number) => dolly([157, D0 + 1.8, 45.5], [152.5, D0 + 1.6, 47.5], pushK(f, 1670, 0.0025), { fov: 34 });
-// shot 10 (twist): high wide over field + town, gardens sprouting
-const S10a = (f: number) => dolly([164, D0 + 12, 44], [185, D0 + 1, 75], pushK(f, 1736, 0.0016), { fov: 44 });
+// statue centre [40, D0, 38]; pedestal top ~D0+6.8, torch tip ~D0+21. All cameras look -z (toward the water),
+// so the Kentang bridge at x ~0 never enters the frame. Crowd line z 44-52, x 34-46.
+// shot 1 (hook, golden): wide of the green statue + ship behind it -> MS with the tourists in the foreground
+const S1a = (f: number) => dolly([40, D0 + 9, 70], [40, D0 + 9, 38], pushK(f, 0, 0.002), { fov: 46 });
+const S1b = (f: number) => dolly([40, D0 + 2.2, 54], [40, D0 + 8, 38], pushK(f, 40, 0.002), { fov: 40 });
+// shot 2 (1886, day): ship at anchor wide -> brown statue CU (the "1886" year card lands f183-211)
+const S2a = (f: number) => dolly([56, D0 + 3, 58], [40, D0 + 1.5, -5], pushK(f, 115, 0.002), { fov: 44 });
+const S2b = (f: number) => dolly([40, D0 + 2.5, 52], [40, D0 + 10, 38], pushK(f, 165, 0.0025), { fov: 38 });
+// shot 3 (copper, day): statue torso/head -> closer on "uang logam" (f425-466) -> worker with the coin
+const S3a = (f: number) => dolly([40, D0 + 3, 54], [40, D0 + 11, 38], pushK(f, 211, 0.002), { fov: 40 });
+const S3b = (f: number) => dolly([37, D0 + 1.8, 48], [40, D0 + 12, 38], pushK(f, 330, 0.002), { fov: 36 });
+const S3c = (f: number) => dolly([43, D0 + 1.8, 47], [40, D0 + 10, 38], pushK(f, 420, 0.0025), { fov: 34 });
+// shot 4 (oxidation, day): red wide -> black mid -> green-blue close (cuts on the colour waypoints)
+const S4a = (f: number) => dolly([40, D0 + 5, 58], [40, D0 + 10, 38], pushK(f, 494, 0.002), { fov: 42 });
+const S4b = (f: number) => dolly([40, D0 + 3, 52], [40, D0 + 10, 38], pushK(f, 600, 0.002), { fov: 40 });
+const S4c = (f: number) => dolly([40, D0 + 2.5, 50], [40, D0 + 11, 38], pushK(f, 690, 0.0025), { fov: 36 });
+// shot 5 (1906, day): wide green statue + quay crowd -> MS (the "1906" year card lands f851-877)
+const S5a = (f: number) => dolly([40, D0 + 8, 66], [40, D0 + 8, 38], pushK(f, 791, 0.0016), { fov: 44 });
+const S5b = (f: number) => dolly([40, D0 + 2.5, 54], [40, D0 + 9, 38], pushK(f, 860, 0.002), { fov: 40 });
+// shot 6 (panic, day): crowd MS + statue -> worried face CU on "panik" (f956) -> statue "rusak dan berkarat"
+const S6a = (f: number) => dolly([38, D0 + 2, 50], [40, D0 + 6, 38], pushK(f, 937, 0.002), { fov: 40 });
+const S6b = (f: number) => dolly([36.5, D0 + 1.8, 47.5], [38.5, D0 + 1.7, 46], pushK(f, 956, 0.0025), { fov: 34 });
+const S6c = (f: number) => dolly([40, D0 + 3, 52], [40, D0 + 10, 38], pushK(f, 1010, 0.002), { fov: 38 });
+// shot 7 (government, day): officer + folk on the quay, statue behind -> officer CU on "menyiapkan dana"
+const S7a = (f: number) => dolly([40, D0 + 2.5, 53], [40, D0 + 7, 38], pushK(f, 1058, 0.002), { fov: 40 });
+const S7b = (f: number) => dolly([38, D0 + 1.9, 49], [41, D0 + 1.7, 46], pushK(f, 1130, 0.0025), { fov: 34 });
+// shot 8 (experts forbid, golden): experts + statue -> statue CU with the shield ring on "perisai" (f1340-1360)
+const S8a = (f: number) => dolly([40, D0 + 3, 55], [40, D0 + 8, 38], pushK(f, 1208, 0.002), { fov: 40 });
+const S8b = (f: number) => dolly([40, D0 + 2, 50], [40, D0 + 10, 38], pushK(f, 1290, 0.002, 0.005, 30), { fov: 36 });
+// shot 9 (patina, day): wide -> robe CU ("menutup rapat permukaan tembaga") -> expert CU ("Kalau dibersihkan…")
+const S9a = (f: number) => dolly([40, D0 + 4, 56], [40, D0 + 9, 38], pushK(f, 1360, 0.0016), { fov: 42 });
+const S9b = (f: number) => dolly([40, D0 + 2, 49], [40, D0 + 11, 38], pushK(f, 1480, 0.002), { fov: 34 });
+const S9c = (f: number) => dolly([38, D0 + 1.9, 48], [41, D0 + 1.7, 46], pushK(f, 1600, 0.0025), { fov: 34 });
+// shot 10 (twist, golden): high wide crane over statue + laughing crowd
+const S10a = (f: number) => dolly([40, D0 + 12, 68], [40, D0 + 6, 38], pushK(f, 1708, 0.0016), { fov: 46 });
 
 const CAMS: Record<number, Key[]> = {
   1: [
@@ -165,45 +196,48 @@ const CAMS: Record<number, Key[]> = {
     { f: 40, dur: 30, s: S1b },
   ],
   2: [
-    { f: 188, s: S2a },
-    { f: 262, dur: 18, s: S2b },
-    { f: 335, dur: 20, s: S2c },
+    { f: 115, s: S2a },
+    { f: 165, cut: true, s: S2b }, // cut to the brown statue (the "1886" card)
   ],
   3: [
-    { f: 418, s: S3a },
-    { f: 480, cut: true, s: S3b }, // cut on "babi"
-    { f: 540, cut: true, s: S3c }, // cut on "sakit"
+    { f: 211, s: S3a },
+    { f: 330, dur: 24, s: S3b },
+    { f: 420, cut: true, s: S3c }, // cut on "uang logam"
   ],
   4: [
-    { f: 615, s: S4a },
-    { f: 680, dur: 24, s: S4b },
+    { f: 494, s: S4a },
+    { f: 600, cut: true, s: S4b }, // cut on the black stage
+    { f: 690, cut: true, s: S4c }, // cut on the green-blue stage
   ],
-  5: [{ f: 740, s: S5a }],
+  5: [
+    { f: 791, s: S5a },
+    { f: 860, dur: 20, s: S5b },
+  ],
   6: [
-    { f: 788, s: S6a },
-    { f: 880, cut: true, s: S6b }, // cut on "tentara"
-    { f: 990, cut: true, s: S6c }, // cut on "ketat"
+    { f: 937, s: S6a },
+    { f: 956, cut: true, s: S6b }, // cut on "panik"
+    { f: 1010, cut: true, s: S6c }, // cut on "rusak dan berkarat"
   ],
   7: [
-    { f: 1052, s: S7a },
-    { f: 1141, cut: true, s: S7b }, // cut on "mahal"
-    { f: 1184, cut: true, s: S7c }, // cut on "raja"
+    { f: 1058, s: S7a },
+    { f: 1130, dur: 20, s: S7b },
   ],
   8: [
-    { f: 1226, s: S8a },
-    { f: 1330, cut: true, s: S8b }, // cut to the child + cookie jar
-    { f: 1420, cut: true, s: S8c }, // cut back to the field: sneaking
+    { f: 1208, s: S8a },
+    { f: 1290, cut: true, s: S8b }, // cut on "perisai"
   ],
   9: [
-    { f: 1601, s: S9a },
-    { f: 1670, cut: true, s: S9b }, // cut on "panik"
+    { f: 1360, s: S9a },
+    { f: 1480, dur: 24, s: S9b },
+    { f: 1600, cut: true, s: S9c }, // cut on "Kalau dibersihkan"
   ],
-  10: [{ f: 1736, s: S10a }],
+  10: [{ f: 1708, s: S10a }],
 };
 
 // impact kicks: the image offset flips sign every frame, decays to 0 in 7 f; they start on the first frame
-// at/after the event. One kick: "dijarah!" (55.66 s, f 1670) — the camera shakes as the guard reports.
-const KICKS: [number, number][] = [[SNAP, 1.2]];
+// at/after the event. One kick: the twist reveal "Karat yang dikira merusak…" (56.94 s, f 1708).
+export const TWIST_T = 1708 / FPS;
+const KICKS: [number, number][] = [[TWIST_T, 1.0]];
 export const kickAt = (t: number) => {
   let a = 0;
   for (const [t0, g] of KICKS) {
@@ -230,29 +264,31 @@ export const keyEnd = (id: number, f: number) => {
 // ---------------- lens: depth of field + foreground framing ----------------
 export type Dof = { f: number; dur?: number; cInf: number; focus?: (f: number) => V3 };
 const eyesAt = (x: number, z: number) => (f: number): V3 => [x, D0 + 1.6, z];
+const statueAt = (y: number) => (f: number): V3 => [STATUE[0], D0 + y, STATUE[2]];
 export const DOF: Dof[] = [
-  { f: 0, cInf: 12, focus: eyesAt(180, 70) }, // hook MS: the two men sharp, field soft
-  { f: 40, dur: 30, cInf: 14, focus: eyesAt(180, 70) },
-  { f: 188, cInf: 0 }, // square aerial (establishing)
-  { f: 335, dur: 20, cInf: 10, focus: eyesAt(-1.5, 50) }, // Parmentier lifts the potato
-  { f: 418, cInf: 0 }, // villagers wide
-  { f: 480, cInf: 12, focus: () => [-1.5, D0 + 0.5, 50] }, // pig low
-  { f: 540, cInf: 14, focus: eyesAt(-1.5, 50.3) }, // worried villager CU
-  { f: 615, cInf: 0 }, // garden wide
-  { f: 680, dur: 24, cInf: 12, focus: eyesAt(160.5, 56) }, // noblewoman CU
-  { f: 740, cInf: 14, focus: eyesAt(-1.5, 49.5) }, // idea CU
-  { f: 788, cInf: 0 }, // field wide
-  { f: 880, cInf: 10, focus: eyesAt(180, 70) }, // guards march in
-  { f: 990, cInf: 12, focus: () => [181, D0 + 1.0, 71] }, // golden potato
-  { f: 1052, cInf: 14, focus: eyesAt(178.5, 69.5) }, // whisper CU 1
-  { f: 1141, cInf: 14, focus: eyesAt(181.5, 70.5) }, // whisper CU 2
-  { f: 1184, cInf: 14, focus: eyesAt(184.5, 69.5) }, // whisper CU 3
-  { f: 1226, cInf: 0 }, // night field wide
-  { f: 1330, cInf: 12, focus: eyesAt(-4.6, 52.2) }, // child CU
-  { f: 1420, cInf: 10, focus: eyesAt(181, 70) }, // sneaking
-  { f: 1601, cInf: 0 }, // morning crane wide
-  { f: 1670, cInf: 14, focus: eyesAt(150, 47.5) }, // guard panic CU
-  { f: 1736, cInf: 0 }, // twist wide
+  { f: 0, cInf: 0 }, // hook wide (establishing)
+  { f: 40, dur: 30, cInf: 12, focus: statueAt(8) }, // hook MS: statue sharp
+  { f: 115, cInf: 0 }, // ship wide
+  { f: 165, cInf: 12, focus: statueAt(10) }, // brown statue CU
+  { f: 211, cInf: 10, focus: statueAt(11) }, // copper torso/head
+  { f: 330, cInf: 12, focus: statueAt(12) }, // copper close
+  { f: 420, cInf: 14, focus: eyesAt(40, 46) }, // worker with the coin CU
+  { f: 494, cInf: 10, focus: statueAt(10) }, // red stage
+  { f: 600, cInf: 12, focus: statueAt(10) }, // black stage
+  { f: 690, cInf: 12, focus: statueAt(11) }, // green-blue stage
+  { f: 791, cInf: 0 }, // 1906 wide
+  { f: 860, dur: 20, cInf: 12, focus: statueAt(9) }, // 1906 MS
+  { f: 937, cInf: 10, focus: eyesAt(40, 46) }, // crowd MS
+  { f: 956, cInf: 14, focus: eyesAt(38.5, 46) }, // worried face CU
+  { f: 1010, cInf: 12, focus: statueAt(10) }, // statue "rusak dan berkarat"
+  { f: 1058, cInf: 10, focus: eyesAt(41, 46) }, // officer + folk
+  { f: 1130, dur: 20, cInf: 14, focus: eyesAt(41, 46) }, // officer CU
+  { f: 1208, cInf: 10, focus: statueAt(8) }, // experts + statue
+  { f: 1290, cInf: 12, focus: statueAt(10) }, // "perisai" CU
+  { f: 1360, cInf: 0 }, // patina wide
+  { f: 1480, dur: 24, cInf: 12, focus: statueAt(11) }, // robe CU
+  { f: 1600, cInf: 14, focus: eyesAt(41, 46) }, // expert CU
+  { f: 1708, cInf: 0 }, // twist wide
 ];
 export const dofAt = (f: number) => {
   let i = 0; while (i + 1 < DOF.length && f >= DOF[i + 1].f) i++;
@@ -266,6 +302,6 @@ export const focusAt = (id: number, f: number): V3 => {
   return d.focus ? d.focus(f) : camAt(id, f).look;
 };
 
-/** near framing objects: none in v1 (field/square framings are kept clear of the lens) */
+/** near framing objects: none (quay framings are kept clear of the lens) */
 export type Fg = { a: number; b: number; kit: string; pos: V3; s?: number; yaw?: number };
 export const FOREGROUND: Fg[] = [];
